@@ -1,1 +1,110 @@
 # PhoneController2NX
+
+Sysmodule für eine gemoddete Nintendo Switch (Atmosphère), das **Handys und Tablets als zusätzliche Controller** nutzbar macht.
+Die Handys brauchen keine App: Es genügt, im Browser die Adresse der Switch zu öffnen (iOS und Android).
+
+> **Status: v0.1, noch nicht auf echter Hardware getestet.**
+> Netzwerk-, WebSocket-, Slot- und Web-Logik sind auf dem Host getestet (siehe unten).
+> Der Teil, der die virtuellen Controller anlegt (`source/hdls_backend.cpp`), ist ohne Switch und ohne
+> devkitPro geschrieben worden und muss erst gebaut und ausprobiert werden.
+
+## So funktioniert es
+
+1. Das Sysmodule startet beim Hochfahren (`boot2.flag`) und öffnet einen kleinen Webserver (Standard: Port `8080`).
+2. Auf dem Handy im selben WLAN `http://<IP-der-Switch>:8080` öffnen. Die Seite zeigt Tasten und Sticks.
+3. Das Handy bekommt eine Spielernummer (2 bis 8) und wird über libnx `hiddbg` (HDLS) als virtueller Controller angemeldet.
+
+Die Adresse steht nach dem Start in `sd:/config/phonecontroller2nx/status.txt`
+(auch in den Switch-Netzwerkeinstellungen unter „Verbindungsstatus“ zu finden).
+
+### Regeln
+
+- **Spieler 1 ist immer ein echter Controller.** Handys belegen Spieler 2 bis 8, maximal 7 gleichzeitig.
+  Solange kein echter Controller als Spieler 1 erkannt wird, warten die Handys (Anzeige: „Warte auf echten Controller“).
+  Abschaltbar mit `require_real_player1=0`.
+- **Spiele mit nur 4 Spielern** sehen nur die ersten 3 Handys, weil sie nur die Controller-Plätze 1 bis 4 lesen.
+- **Controller-Typ** pro Handy wählbar: Pro-Controller, Doppel-Joy-Con, Joy-Con links, Joy-Con rechts.
+  Die Oberfläche zeigt nur die Tasten, die der Typ wirklich hat. Die Auswahl wird im Browser gemerkt.
+- **Bildschirm** passt sich Handy und Tablet an (Querformat empfohlen; im Hochformat erscheint auf Handys ein Hinweis).
+- Mehrfach-Touch funktioniert: Stick und Tasten gleichzeitig, Rutschen zwischen Tasten, D-Pad mit Diagonalen.
+
+### Bekannte Einschränkungen
+
+- **Doppel-Joy-Con** wird derzeit als Pro-Controller angemeldet (gleicher Funktionsumfang, aber das Spiel sieht einen Pro-Controller).
+  Ein echtes Joy-Con-Paar braucht Tests auf Hardware.
+- **Kein Home- und kein Capture-Knopf.**
+- **Kein Bewegungssensor** (Gyro) und keine HD-Vibration.
+- **Bildschirm wach halten** geht im Browser nur über HTTPS; hier (HTTP im LAN) stellt man die Display-Sperre am Handy am besten selbst aus.
+- Die Erkennung „echter Controller = Spieler 1“ ist best effort. Wird nie ein echter Controller erkannt, blockiert die Sperre nicht.
+- Kein Passwort: Wer im selben Netz die Adresse kennt, kann sich als Controller verbinden. Nur in vertrauten Netzen nutzen.
+
+## Installation
+
+Aus dem Actions-Artifact `PhoneController2NX-sd-card` (Ordner `atmosphere/...`) den Inhalt auf die SD-Karte kopieren, Switch neu starten.
+
+```
+sd:/atmosphere/contents/00FF0000504E5801/exefs.nsp
+sd:/atmosphere/contents/00FF0000504E5801/flags/boot2.flag
+```
+
+Konfiguration (wird beim ersten Start angelegt): `sd:/config/phonecontroller2nx/config.ini`
+
+```ini
+port=8080
+max_phones=7
+require_real_player1=1
+```
+
+Log: `sd:/config/phonecontroller2nx/log.txt` (wird bei jedem Start neu begonnen, max. 64 KB).
+
+## Bauen
+
+Mit devkitPro (devkitA64, libnx 4.x) oder im Docker-Image `devkitpro/devkita64`:
+
+```sh
+make            # erzeugt PhoneController2NX.nsp
+```
+
+GitHub Actions baut bei jedem Push (`.github/workflows/build.yml`) und stellt ein fertiges SD-Karten-Paket als Artifact bereit.
+
+### Web-Oberfläche ändern
+
+Die Seite liegt in `web/index.html`. Der Switch-Build bettet sie als `source/webui.h` ein:
+
+```sh
+python3 tools/embed_web.py
+```
+
+### Host-Tests (ohne Switch)
+
+Der gesamte Netzwerk- und Slot-Code läuft auch auf Linux/macOS mit einem Fake-Backend:
+
+```sh
+make -C host test      # Einheitentests (SHA-1, Base64, WebSocket-Frames, Protokoll)
+make -C host server    # Testserver auf http://127.0.0.1:8080 (Eingaben erscheinen im Terminal)
+kill -USR1 <pid>       # simuliert „echter Controller als Spieler 1 verschwindet/kommt“
+```
+
+## Aufbau
+
+| Datei | Aufgabe |
+| --- | --- |
+| `web/index.html` | Controller-Oberfläche im Browser (Pointer-Events, Multi-Touch) |
+| `source/webserver.*` | nicht blockierender HTTP- und WebSocket-Server (POSIX-Sockets) |
+| `source/wsproto.*` | SHA-1, Base64, WebSocket-Handshake und -Frames |
+| `source/protocol.*` | Nachrichtenformat, Filter je Controller-Typ |
+| `source/padmanager.*` | Spielerplätze, Spieler-1-Regel, Weitergabe an das Backend |
+| `source/hdls_backend.*` | **Switch-spezifisch:** virtuelle Controller über `hiddbg` |
+| `source/main.cpp` | **Switch-spezifisch:** Sysmodule-Start, Hauptschleife, Netzwerk-Überwachung |
+| `main.json` | Atmosphère-Berechtigungen (Title-ID `00FF0000504E5801`) |
+
+### Protokoll (WebSocket `/ws`)
+
+Handy → Switch, binär, little endian:
+
+- `0x01` Zustand: `u32 Tasten, i16 lx, i16 ly, i16 rx, i16 ry` (13 Bytes, Sticks −32767..32767, y positiv = oben)
+- `0x02` Typ wählen: `u8` (0 Pro, 1 Doppel, 2 Links, 3 Rechts)
+
+Switch → Handy, JSON-Text: `{"t":"assign","player":2,"type":0}`, `{"t":"status","active":true,"reason":""}`, `{"t":"full"}`.
+
+Der Browser sendet alle 100 ms den aktuellen Zustand als Lebenszeichen. Antwortet ein Handy 10 Sekunden nicht, wird der Platz freigegeben.

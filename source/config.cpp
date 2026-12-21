@@ -1,0 +1,71 @@
+#include "config.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace pnx {
+
+static char* trim(char* s) {
+    while (*s == ' ' || *s == '\t') s++;
+    size_t n = strlen(s);
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\r' || s[n - 1] == '\n')) s[--n] = 0;
+    return s;
+}
+
+static bool parseBool(const char* v, bool def) {
+    if (!strcmp(v, "1") || !strcmp(v, "true") || !strcmp(v, "yes")) return true;
+    if (!strcmp(v, "0") || !strcmp(v, "false") || !strcmp(v, "no")) return false;
+    return def;
+}
+
+Config loadConfig(const char* path) {
+    Config cfg;
+    FILE* f = fopen(path, "r");
+    if (!f) return cfg;
+
+    char line[128];
+    while (fgets(line, sizeof(line), f)) {
+        char* s = trim(line);
+        if (*s == 0 || *s == '#') continue;
+        char* eq = strchr(s, '=');
+        if (!eq) continue;
+        *eq = 0;
+        char* key = trim(s);
+        char* val = trim(eq + 1);
+
+        if (!strcmp(key, "port")) {
+            long p = strtol(val, nullptr, 10);
+            if (p >= 1024 && p <= 65535) cfg.port = (uint16_t)p;
+        } else if (!strcmp(key, "max_phones")) {
+            long n = strtol(val, nullptr, 10);
+            if (n >= 1 && n <= kMaxPhones) cfg.maxPhones = (int)n;
+        } else if (!strcmp(key, "require_real_player1")) {
+            cfg.requireRealPlayer1 = parseBool(val, cfg.requireRealPlayer1);
+        }
+    }
+    fclose(f);
+    return cfg;
+}
+
+void writeDefaultConfigIfMissing(const char* path) {
+    FILE* f = fopen(path, "r");
+    if (f) {
+        fclose(f);
+        return;
+    }
+    f = fopen(path, "w");
+    if (!f) return;
+    fprintf(f,
+            "# PhoneController2NX\n"
+            "# Port des Webservers (Handy-Browser: http://<Switch-IP>:<port>)\n"
+            "port=%u\n"
+            "# Wie viele Handys gleichzeitig (1-%d). Spieler 1 bleibt immer ein echter Controller.\n"
+            "max_phones=%d\n"
+            "# 1 = Handys erst verbinden, wenn ein echter Controller als Spieler 1 da ist\n"
+            "require_real_player1=1\n",
+            (unsigned)kDefaultPort, kMaxPhones, kMaxPhones);
+    fclose(f);
+}
+
+}  // namespace pnx

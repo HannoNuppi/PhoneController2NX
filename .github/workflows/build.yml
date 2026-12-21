@@ -1,0 +1,42 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  TITLE_ID: 00FF0000504E5801
+
+jobs:
+  host-tests:
+    name: Host-Tests (Protokoll, WebSocket, Server)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Einheitentests
+        run: make -C host test
+      - name: Web-Einbettung aktuell?
+        run: |
+          python3 tools/embed_web.py
+          git diff --exit-code source/webui.h
+
+  sysmodule:
+    name: Sysmodule bauen (devkitA64)
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bauen
+        run: make -j"$(nproc)"
+      - name: Paket für die SD-Karte schnüren
+        run: |
+          DEST="dist/atmosphere/contents/${TITLE_ID}"
+          mkdir -p "${DEST}/flags"
+          cp PhoneController2NX.nsp "${DEST}/exefs.nsp"
+          touch "${DEST}/flags/boot2.flag"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneController2NX-sd-card
+          path: dist/
+          if-no-files-found: error

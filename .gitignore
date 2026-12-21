@@ -1,0 +1,13 @@
+build/
+dist/
+*.elf
+*.nso
+*.nsp
+*.npdm
+*.map
+*.d
+*.o
+
+# Host-Testprogramme
+host/test_units
+host/host_server
