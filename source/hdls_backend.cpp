@@ -146,11 +146,7 @@ bool HdlsBackend::setState(int slot, PadType type, const InputState& s) {
     HiddbgHdlsState st;
     memset(&st, 0, sizeof(st));
 
-    // Das erste Feld ist der Akkustand (s32, 0-4). Der Feldname unterscheidet sich je libnx-Version
-    // (batteryCharge / battery_level), deshalb wird er über die Position gesetzt und abgesichert.
-    static_assert(offsetof(HiddbgHdlsState, buttons) == 8, "HiddbgHdlsState-Layout hat sich geändert");
-    const int32_t battery = 4;
-    memcpy(&st, &battery, sizeof(battery));
+    st.battery_level = 4;  // Akku voll (0-4)
 
     st.buttons = mapButtons(type, s.buttons);
     st.analog_stick_l.x = s.lx;

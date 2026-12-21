@@ -10,6 +10,10 @@ $(error "Bitte DEVKITPRO setzen: export DEVKITPRO=<Pfad>/devkitpro")
 endif
 
 TOPDIR ?= $(CURDIR)
+
+# Muss vor dem include stehen: switch_rules wertet "%.npdm: $(APP_JSON)" sofort aus.
+APP_JSON := $(TOPDIR)/main.json
+
 include $(DEVKITPRO)/libnx/switch_rules
 
 TARGET   := PhoneController2NX
@@ -17,7 +21,6 @@ BUILD    := build
 SOURCES  := source
 DATA     :=
 INCLUDES := source
-APP_JSON := $(TOPDIR)/main.json
 
 # Der Host-Teil (host/) und die portablen Quellen teilen sich source/;
 # hdls_backend.cpp und main.cpp sind Switch-spezifisch und liegen ebenfalls dort.

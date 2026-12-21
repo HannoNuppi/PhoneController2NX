@@ -27,15 +27,17 @@ jobs:
     container: devkitpro/devkita64:latest
     steps:
       - uses: actions/checkout@v4
-      - name: Diagnose (libnx-Regeln und HID-Header)
+      - name: Diagnose (libnx-Header)
         if: always()
         run: |
-          echo "=== switch_rules ==="; cat -n /opt/devkitpro/libnx/switch_rules | sed -n '1,90p'
-          echo "=== libnx Version ==="; grep -rE "define LIBNX_(MAJOR|MINOR|MICRO)" /opt/devkitpro/libnx/include/switch/version.h || true
-          echo "=== hiddbg.h (HDLS) ==="; grep -nE "Hdls|hiddbg(Attach|Detach|Set|Release|Init|Exit)" /opt/devkitpro/libnx/include/switch/services/hiddbg.h | head -60
-          echo "=== HiddbgHdlsState / DeviceInfo ==="; awk '/typedef struct/{buf=""} {buf=buf"\n"$0} /} HiddbgHdls(State|DeviceInfo|Handle|SessionId);/{print buf}' /opt/devkitpro/libnx/include/switch/services/hiddbg.h
-          echo "=== HidDeviceType / NpadInterfaceType ==="; grep -nE "HidDeviceType_|HidNpadInterfaceType_" /opt/devkitpro/libnx/include/switch/services/hid.h | head -30
-          echo "=== SocketInitConfig ==="; sed -n '/typedef struct {/,/} SocketInitConfig;/p' /opt/devkitpro/libnx/include/switch/runtime/devices/socket.h | head -30
+          INC=/opt/devkitpro/libnx/include/switch
+          echo "=== hiddbg Funktionen ==="; grep -nE "^(Result|void) hiddbg(Attach|Release|Detach|SetHdls|Initialize|Exit)" -B1 "$INC/services/hiddbg.h"
+          echo "=== HiddbgNpadButton ==="; grep -nE "HiddbgNpadButton_" "$INC/services/hiddbg.h" | head -20
+          echo "=== HidDeviceType ==="; grep -rnE "HidDeviceType_(JoyRight1|JoyLeft2|FullKey3|System19)\b" "$INC" | head -8
+          echo "=== HidNpadInterfaceType ==="; grep -rnE "HidNpadInterfaceType_" "$INC" | head -8
+          echo "=== hidGetNpadStyleSet / HidNpadIdType ==="; grep -rnE "hidGetNpadStyleSet|HidNpadIdType_(No1|Handheld)\b" "$INC" | head -8
+          echo "=== SocketInitConfig ==="; grep -rn "SocketInitConfig" "$INC" | head -5; grep -rn -B14 "} SocketInitConfig;" "$INC" | head -30
+          echo "=== npad button enum ==="; grep -rnE "HidNpadButton_(LeftSL|RightSR|StickL|Plus)\b" "$INC" | head -6
       - name: Bauen
         run: make -j"$(nproc)"
       - name: Paket für die SD-Karte schnüren
