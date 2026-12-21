@@ -106,6 +106,7 @@ int main(int, char**) {
     sc.sb_efficiency = 2;
     while (R_FAILED(socketInitialize(&sc))) sleepMs(1000);
 
+    g_backend.setDualPair(cfg.dualPair);
     while (!g_backend.init()) sleepMs(2000);
 
     PadManager* pads = new PadManager(g_backend, g_server, cfg.maxPhones, cfg.requireRealPlayer1);

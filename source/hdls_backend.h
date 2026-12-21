@@ -15,18 +15,28 @@ public:
     bool init();
     void shutdown();
 
+    // true: "Doppel-Joy-Con" als zwei zusammengeführte Joy-Con (experimentell), false: als Pro-Controller.
+    void setDualPair(bool on) { dualPair_ = on; }
+
     bool attach(int slot, PadType type) override;
     void detach(int slot) override;
     bool setState(int slot, PadType type, const InputState& state) override;
     Presence realPlayer1() override;
 
 private:
+    bool attachDevice(int slot, HiddbgHdlsHandle* out, uint8_t deviceType, uint8_t interfaceType);
+    bool sendState(int slot, HiddbgHdlsHandle handle, PadType type, uint32_t buttons, int16_t lx, int16_t ly,
+                   int16_t rx, int16_t ry);
+
     bool ready_ = false;
     bool hidOk_ = false;
+    bool dualPair_ = false;
     bool sawRealP1_ = false;  // einmal gesehen -> Erkennung gilt als verlässlich
     HiddbgHdlsSessionId session_ = {};
     HiddbgHdlsHandle handles_[kMaxPhones] = {};
+    HiddbgHdlsHandle handlesRight_[kMaxPhones] = {};  // nur im Doppel-Joy-Con-Modus "pair"
     bool have_[kMaxPhones] = {};
+    bool haveRight_[kMaxPhones] = {};
 };
 
 }  // namespace pnx

@@ -42,6 +42,9 @@ Config loadConfig(const char* path) {
             if (n >= 1 && n <= kMaxPhones) cfg.maxPhones = (int)n;
         } else if (!strcmp(key, "require_real_player1")) {
             cfg.requireRealPlayer1 = parseBool(val, cfg.requireRealPlayer1);
+        } else if (!strcmp(key, "dual_joycon")) {
+            if (!strcmp(val, "pair")) cfg.dualPair = true;
+            else if (!strcmp(val, "pro")) cfg.dualPair = false;
         }
     }
     fclose(f);
@@ -63,7 +66,10 @@ void writeDefaultConfigIfMissing(const char* path) {
             "# Wie viele Handys gleichzeitig (1-%d). Spieler 1 bleibt immer ein echter Controller.\n"
             "max_phones=%d\n"
             "# 1 = Handys erst verbinden, wenn ein echter Controller als Spieler 1 da ist\n"
-            "require_real_player1=1\n",
+            "require_real_player1=1\n"
+            "# Doppel-Joy-Con: pro = als Pro-Controller anmelden (sicher), pair = zwei zusammengeführte\n"
+            "# Joy-Con (experimentell, braucht Hardware-Test)\n"
+            "dual_joycon=pro\n",
             (unsigned)kDefaultPort, kMaxPhones, kMaxPhones);
     fclose(f);
 }

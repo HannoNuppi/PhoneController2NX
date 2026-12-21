@@ -27,17 +27,6 @@ jobs:
     container: devkitpro/devkita64:latest
     steps:
       - uses: actions/checkout@v4
-      - name: Diagnose (libnx-Header)
-        if: always()
-        run: |
-          INC=/opt/devkitpro/libnx/include/switch
-          echo "=== hiddbg Funktionen ==="; grep -nE "^(Result|void) hiddbg(Attach|Release|Detach|SetHdls|Initialize|Exit)" -B1 "$INC/services/hiddbg.h"
-          echo "=== HiddbgNpadButton ==="; grep -nE "HiddbgNpadButton_" "$INC/services/hiddbg.h" | head -20
-          echo "=== HidDeviceType ==="; grep -rnE "HidDeviceType_(JoyRight1|JoyLeft2|FullKey3|System19)\b" "$INC" | head -8
-          echo "=== HidNpadInterfaceType ==="; grep -rnE "HidNpadInterfaceType_" "$INC" | head -8
-          echo "=== hidGetNpadStyleSet / HidNpadIdType ==="; grep -rnE "hidGetNpadStyleSet|HidNpadIdType_(No1|Handheld)\b" "$INC" | head -8
-          echo "=== SocketInitConfig ==="; grep -rn "SocketInitConfig" "$INC" | head -5; grep -rn -B14 "} SocketInitConfig;" "$INC" | head -30
-          echo "=== npad button enum ==="; grep -rnE "HidNpadButton_(LeftSL|RightSR|StickL|Plus)\b" "$INC" | head -6
       - name: Bauen
         run: make -j"$(nproc)"
       - name: Paket für die SD-Karte schnüren

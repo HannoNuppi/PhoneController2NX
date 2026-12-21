@@ -4,9 +4,10 @@ Sysmodule für eine gemoddete Nintendo Switch (Atmosphère), das **Handys und Ta
 Die Handys brauchen keine App: Es genügt, im Browser die Adresse der Switch zu öffnen (iOS und Android).
 
 > **Status: v0.1, noch nicht auf echter Hardware getestet.**
-> Netzwerk-, WebSocket-, Slot- und Web-Logik sind auf dem Host getestet (siehe unten).
-> Der Teil, der die virtuellen Controller anlegt (`source/hdls_backend.cpp`), ist ohne Switch und ohne
-> devkitPro geschrieben worden und muss erst gebaut und ausprobiert werden.
+> - Netzwerk-, WebSocket-, Slot- und Web-Logik sind auf dem Host getestet (siehe unten).
+> - Das Sysmodule baut fehlerfrei gegen die aktuelle libnx (GitHub Actions).
+> - Ob die virtuellen Controller auf der Konsole wie gewünscht erscheinen (`source/hdls_backend.cpp`),
+>   ist noch offen und braucht einen Test auf Hardware.
 
 ## So funktioniert es
 
@@ -30,9 +31,12 @@ Die Adresse steht nach dem Start in `sd:/config/phonecontroller2nx/status.txt`
 
 ### Bekannte Einschränkungen
 
-- **Doppel-Joy-Con** wird derzeit als Pro-Controller angemeldet (gleicher Funktionsumfang, aber das Spiel sieht einen Pro-Controller).
-  Ein echtes Joy-Con-Paar braucht Tests auf Hardware.
-- **Kein Home- und kein Capture-Knopf.**
+- **Doppel-Joy-Con** wird standardmäßig als Pro-Controller angemeldet (gleicher Funktionsumfang, aber das Spiel sieht einen Pro-Controller).
+  Mit `dual_joycon=pair` meldet das Modul stattdessen zwei Joy-Con an, die laut libnx-Dokumentation zusammengeführt werden sollen.
+  Das ist **experimentell**: Im schlimmsten Fall erscheinen zwei getrennte Spieler.
+- **SL und SR** der einzelnen Joy-Con: libnx maskiert beim Setzen des Zustands die Tastenbits 20 bis 27, dazu gehören SL/SR.
+  Die Tasten werden gesendet, kommen aber evtl. nicht an. Das zeigt erst ein Test.
+- **Kein Home- und kein Capture-Knopf** (technisch möglich, bewusst weggelassen).
 - **Kein Bewegungssensor** (Gyro) und keine HD-Vibration.
 - **Bildschirm wach halten** geht im Browser nur über HTTPS; hier (HTTP im LAN) stellt man die Display-Sperre am Handy am besten selbst aus.
 - Die Erkennung „echter Controller = Spieler 1“ ist best effort. Wird nie ein echter Controller erkannt, blockiert die Sperre nicht.
@@ -53,6 +57,7 @@ Konfiguration (wird beim ersten Start angelegt): `sd:/config/phonecontroller2nx/
 port=8080
 max_phones=7
 require_real_player1=1
+dual_joycon=pro        # oder: pair (experimentell)
 ```
 
 Log: `sd:/config/phonecontroller2nx/log.txt` (wird bei jedem Start neu begonnen, max. 64 KB).

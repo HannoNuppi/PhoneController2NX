@@ -97,69 +97,103 @@ void HdlsBackend::shutdown() {
     ready_ = false;
 }
 
+bool HdlsBackend::attachDevice(int slot, HiddbgHdlsHandle* out, uint8_t deviceType, uint8_t interfaceType) {
+    HiddbgHdlsDeviceInfo info;
+    memset(&info, 0, sizeof(info));
+    info.deviceType = deviceType;
+    info.npadInterfaceType = interfaceType;
+
+    uint32_t body = rgba(kPlayerColors[slot]);
+    info.singleColorBody = body;
+    info.singleColorButtons = rgba(0x1E1E1E);
+    info.colorLeftGrip = body;
+    info.colorRightGrip = body;
+
+    Result rc = hiddbgAttachHdlsVirtualDevice(out, &info);
+    if (R_FAILED(rc)) {
+        LOG("hiddbgAttachHdlsVirtualDevice(slot %d, Typ %u) fehlgeschlagen: 0x%x", slot, (unsigned)deviceType, rc);
+        return false;
+    }
+    return true;
+}
+
 bool HdlsBackend::attach(int slot, PadType type) {
     if (!ready_ || slot < 0 || slot >= kMaxPhones) return false;
     if (have_[slot]) detach(slot);
 
-    HiddbgHdlsDeviceInfo info;
-    memset(&info, 0, sizeof(info));
     switch (type) {
         case PadType::Pro:
-        case PadType::Dual:  // TODO(Hardware-Test): echter Doppel-Joy-Con, bis dahin als Pro-Controller
-            info.deviceType = HidDeviceType_FullKey3;
+            if (!attachDevice(slot, &handles_[slot], HidDeviceType_FullKey3, HidNpadInterfaceType_Bluetooth)) return false;
             break;
         case PadType::JoyLeft:
-            info.deviceType = HidDeviceType_JoyLeft2;
+            if (!attachDevice(slot, &handles_[slot], HidDeviceType_JoyLeft2, HidNpadInterfaceType_Bluetooth)) return false;
             break;
         case PadType::JoyRight:
-            info.deviceType = HidDeviceType_JoyRight1;
+            if (!attachDevice(slot, &handles_[slot], HidDeviceType_JoyRight1, HidNpadInterfaceType_Bluetooth)) return false;
             break;
-    }
-    info.npadInterfaceType = HidNpadInterfaceType_Bluetooth;
-
-    uint32_t body = rgba(kPlayerColors[slot]);
-    uint32_t buttons = rgba(0x1E1E1E);
-    info.singleColorBody = body;
-    info.singleColorButtons = buttons;
-    info.colorLeftGrip = body;
-    info.colorRightGrip = body;
-
-    Result rc = hiddbgAttachHdlsVirtualDevice(&handles_[slot], &info);
-    if (R_FAILED(rc)) {
-        LOG("hiddbgAttachHdlsVirtualDevice(slot %d) fehlgeschlagen: 0x%x", slot, rc);
-        return false;
+        case PadType::Dual:
+            if (!dualPair_) {
+                // Standard: als Pro-Controller (gleicher Funktionsumfang, sicher).
+                if (!attachDevice(slot, &handles_[slot], HidDeviceType_FullKey3, HidNpadInterfaceType_Bluetooth)) return false;
+            } else {
+                // Experimentell: linker Joy-Con als eigenes Gerät, rechter mit Schnittstelle "Rail".
+                // Laut libnx-Doku wird dessen Zustand dann mit dem vorhandenen Joy-Con zusammengeführt.
+                if (!attachDevice(slot, &handles_[slot], HidDeviceType_JoyLeft2, HidNpadInterfaceType_Bluetooth)) return false;
+                if (!attachDevice(slot, &handlesRight_[slot], HidDeviceType_JoyRight1, HidNpadInterfaceType_Rail)) {
+                    hiddbgDetachHdlsVirtualDevice(handles_[slot]);
+                    return false;
+                }
+                haveRight_[slot] = true;
+            }
+            break;
     }
     have_[slot] = true;
     return true;
 }
 
 void HdlsBackend::detach(int slot) {
-    if (slot < 0 || slot >= kMaxPhones || !have_[slot]) return;
-    Result rc = hiddbgDetachHdlsVirtualDevice(handles_[slot]);
-    if (R_FAILED(rc)) LOG("hiddbgDetachHdlsVirtualDevice(slot %d): 0x%x", slot, rc);
-    have_[slot] = false;
+    if (slot < 0 || slot >= kMaxPhones) return;
+    if (haveRight_[slot]) {
+        Result rc = hiddbgDetachHdlsVirtualDevice(handlesRight_[slot]);
+        if (R_FAILED(rc)) LOG("hiddbgDetachHdlsVirtualDevice(slot %d, rechts): 0x%x", slot, rc);
+        haveRight_[slot] = false;
+    }
+    if (have_[slot]) {
+        Result rc = hiddbgDetachHdlsVirtualDevice(handles_[slot]);
+        if (R_FAILED(rc)) LOG("hiddbgDetachHdlsVirtualDevice(slot %d): 0x%x", slot, rc);
+        have_[slot] = false;
+    }
 }
 
-bool HdlsBackend::setState(int slot, PadType type, const InputState& s) {
-    if (slot < 0 || slot >= kMaxPhones || !have_[slot]) return false;
-
+bool HdlsBackend::sendState(int slot, HiddbgHdlsHandle handle, PadType type, uint32_t buttons, int16_t lx, int16_t ly,
+                            int16_t rx, int16_t ry) {
     HiddbgHdlsState st;
     memset(&st, 0, sizeof(st));
-
     st.battery_level = 4;  // Akku voll (0-4)
+    st.buttons = mapButtons(type, buttons);
+    st.analog_stick_l.x = lx;
+    st.analog_stick_l.y = ly;
+    st.analog_stick_r.x = rx;
+    st.analog_stick_r.y = ry;
 
-    st.buttons = mapButtons(type, s.buttons);
-    st.analog_stick_l.x = s.lx;
-    st.analog_stick_l.y = s.ly;
-    st.analog_stick_r.x = s.rx;
-    st.analog_stick_r.y = s.ry;
-
-    Result rc = hiddbgSetHdlsState(handles_[slot], &st);
+    Result rc = hiddbgSetHdlsState(handle, &st);
     if (R_FAILED(rc)) {
         LOG("hiddbgSetHdlsState(slot %d) fehlgeschlagen: 0x%x", slot, rc);
         return false;
     }
     return true;
+}
+
+bool HdlsBackend::setState(int slot, PadType type, const InputState& s) {
+    if (slot < 0 || slot >= kMaxPhones || !have_[slot]) return false;
+
+    if (haveRight_[slot]) {  // Doppel-Joy-Con aus zwei Geräten: jede Hälfte bekommt nur ihre Tasten
+        constexpr uint32_t kLeftHalf = BTN_LEFT | BTN_UP | BTN_RIGHT | BTN_DOWN | BTN_L | BTN_ZL | BTN_MINUS | BTN_L3;
+        constexpr uint32_t kRightHalf = BTN_A | BTN_B | BTN_X | BTN_Y | BTN_R | BTN_ZR | BTN_PLUS | BTN_R3;
+        return sendState(slot, handles_[slot], PadType::JoyLeft, s.buttons & kLeftHalf, s.lx, s.ly, 0, 0) &&
+               sendState(slot, handlesRight_[slot], PadType::JoyRight, s.buttons & kRightHalf, 0, 0, s.rx, s.ry);
+    }
+    return sendState(slot, handles_[slot], type, s.buttons, s.lx, s.ly, s.rx, s.ry);
 }
 
 Presence HdlsBackend::realPlayer1() {
