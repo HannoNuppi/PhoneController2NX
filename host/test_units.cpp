@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "../source/config.h"
 #include "../source/protocol.h"
 #include "../source/wsproto.h"
 
@@ -144,6 +145,38 @@ int main() {
         CHECK(!strcmp(b, "{\"t\":\"assign\",\"player\":3,\"type\":2}"));
         formatStatus(b, sizeof(b), false, "p1");
         CHECK(!strcmp(b, "{\"t\":\"status\",\"active\":false,\"reason\":\"p1\"}"));
+    }
+
+    {
+        char b[96];
+        formatQueue(b, sizeof(b), 2, 5);
+        CHECK(!strcmp(b, "{\"t\":\"queue\",\"pos\":2,\"total\":5}"));
+    }
+
+    // Konfiguration: Speichern, Laden, alter Schlüssel max_phones
+    {
+        const char* path = "/tmp/pnx_cfg_test.ini";
+        Config c;
+        c.maxPlayers = 4;
+        c.dualPair = true;
+        c.port = 9090;
+        CHECK(saveConfig(path, c));
+        Config l = loadConfig(path);
+        CHECK(l.maxPlayers == 4 && l.dualPair && l.port == 9090 && l.requireRealPlayer1);
+
+        FILE* f = fopen(path, "w");
+        fputs("max_phones=3\n", f);
+        fclose(f);
+        CHECK(loadConfig(path).maxPlayers == 4);  // 3 Handys + Spieler 1
+        f = fopen(path, "w");
+        fputs("max_phones=3\nmax_players=8\n", f);
+        fclose(f);
+        CHECK(loadConfig(path).maxPlayers == 8);
+        f = fopen(path, "w");
+        fputs("max_players=1\n", f);
+        fclose(f);
+        CHECK(loadConfig(path).maxPlayers == kMaxPhones + 1);  // ungültig -> Standard
+        remove(path);
     }
 
     if (g_fail) {

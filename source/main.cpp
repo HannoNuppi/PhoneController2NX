@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "config.h"
+#include "control.h"
 #include "hdls_backend.h"
 #include "log.h"
 #include "padmanager.h"
@@ -19,6 +20,7 @@ using namespace pnx;
 #define CONFIG_DIR "/config/phonecontroller2nx"
 #define CONFIG_PATH CONFIG_DIR "/config.ini"
 #define STATUS_PATH CONFIG_DIR "/status.txt"
+#define CMD_PATH CONFIG_DIR "/cmd.txt"
 
 extern "C" {
 extern char* fake_heap_start;
@@ -28,7 +30,7 @@ u32 __nx_applet_type = AppletType_None;
 u32 __nx_fs_num_sessions = 1;
 
 // Heap für das Sysmodule (inkl. Transfer-Memory der Sockets).
-#define INNER_HEAP_SIZE 0x100000
+#define INNER_HEAP_SIZE 0x180000
 size_t nx_inner_heap_size = INNER_HEAP_SIZE;
 char nx_inner_heap[INNER_HEAP_SIZE];
 
@@ -72,19 +74,6 @@ WebServer g_server;
 
 uint32_t currentIp() { return (uint32_t)gethostid(); }
 
-void writeStatus(uint32_t ip, uint16_t port) {
-    FILE* f = fopen(STATUS_PATH, "w");
-    if (!f) return;
-    if (ip) {
-        in_addr a;
-        a.s_addr = ip;
-        fprintf(f, "http://%s:%u\n", inet_ntoa(a), (unsigned)port);
-    } else {
-        fprintf(f, "Kein Netzwerk\n");
-    }
-    fclose(f);
-}
-
 void sleepMs(uint64_t ms) { svcSleepThread(ms * 1000000ull); }
 
 }  // namespace
@@ -94,22 +83,23 @@ int main(int, char**) {
     mkdir(CONFIG_DIR, 0777);
     writeDefaultConfigIfMissing(CONFIG_PATH);
     Config cfg = loadConfig(CONFIG_PATH);
-    LOG("PhoneController2NX startet (Port %u, max %d Handys, Spieler-1-Pflicht: %d)", (unsigned)cfg.port,
-        cfg.maxPhones, cfg.requireRealPlayer1 ? 1 : 0);
+    LOG("PhoneController2NX startet (Port %u, max %d Spieler, Spieler-1-Pflicht: %d)", (unsigned)cfg.port,
+        cfg.maxPlayers, cfg.requireRealPlayer1 ? 1 : 0);
 
     // Netzwerk: beim Systemstart kann der Dienst noch fehlen -> wiederholen.
     SocketInitConfig sc = *socketGetDefaultInitConfig();
-    sc.tcp_tx_buf_size = 0x4000;
-    sc.tcp_rx_buf_size = 0x4000;
-    sc.tcp_tx_buf_max_size = 0x8000;
-    sc.tcp_rx_buf_max_size = 0x8000;
-    sc.sb_efficiency = 2;
+    // Bis zu 32 Verbindungen (Spieler plus Warteschlange): kleine Puffer, höhere Effizienz.
+    sc.tcp_tx_buf_size = 0x2000;
+    sc.tcp_rx_buf_size = 0x2000;
+    sc.tcp_tx_buf_max_size = 0x4000;
+    sc.tcp_rx_buf_max_size = 0x4000;
+    sc.sb_efficiency = 4;
     while (R_FAILED(socketInitialize(&sc))) sleepMs(1000);
 
     g_backend.setDualPair(cfg.dualPair);
     while (!g_backend.init()) sleepMs(2000);
 
-    PadManager* pads = new PadManager(g_backend, g_server, cfg.maxPhones, cfg.requireRealPlayer1);
+    PadManager* pads = new PadManager(g_backend, g_server, cfg.maxPlayers, cfg.requireRealPlayer1);
 
     while (!g_server.start(cfg.port, pads, kIndexHtml, kIndexHtmlSize)) {
         LOG("Webserver-Start auf Port %u fehlgeschlagen, neuer Versuch", (unsigned)cfg.port);
@@ -117,15 +107,27 @@ int main(int, char**) {
     }
 
     uint32_t lastIp = currentIp();
-    writeStatus(lastIp, cfg.port);
+    uint32_t lastRev = pads->revision();
+    writeStatusFile(STATUS_PATH, lastIp, cfg.port, *pads);
     LOG("Server läuft, IP-Wert 0x%08x", lastIp);
 
     uint64_t lastNetCheck = nowMs();
+    uint64_t lastCmdCheck = lastNetCheck;
     for (;;) {
         g_server.poll();
         pads->tick(nowMs());
 
         uint64_t now = nowMs();
+        bool statusDirty = false;
+
+        if (now - lastCmdCheck >= 250) {
+            lastCmdCheck = now;
+            pollCommands(CMD_PATH, *pads, cfg, CONFIG_PATH);
+        }
+        if (pads->revision() != lastRev) {
+            lastRev = pads->revision();
+            statusDirty = true;
+        }
         if (now - lastNetCheck >= 2000) {
             lastNetCheck = now;
             uint32_t ip = currentIp();
@@ -133,7 +135,7 @@ int main(int, char**) {
             if (ip != lastIp) {
                 LOG("Netzwerkadresse geändert (0x%08x -> 0x%08x)", lastIp, ip);
                 lastIp = ip;
-                writeStatus(ip, cfg.port);
+                statusDirty = true;
                 restart = true;
             }
             if (restart) {
@@ -141,6 +143,7 @@ int main(int, char**) {
                 while (!g_server.start(cfg.port, pads, kIndexHtml, kIndexHtmlSize)) sleepMs(1000);
             }
         }
+        if (statusDirty) writeStatusFile(STATUS_PATH, lastIp, cfg.port, *pads);
 
         sleepMs(2);
     }

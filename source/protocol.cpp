@@ -67,4 +67,8 @@ int formatStatus(char* buf, size_t cap, bool active, const char* reason) {
                     active ? "true" : "false", reason ? reason : "");
 }
 
+int formatQueue(char* buf, size_t cap, int pos, int total) {
+    return snprintf(buf, cap, "{\"t\":\"queue\",\"pos\":%d,\"total\":%d}", pos, total);
+}
+
 }  // namespace pnx

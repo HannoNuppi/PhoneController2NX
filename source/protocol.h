@@ -78,9 +78,11 @@ InputState sanitizeForType(const InputState& in, PadType type);
 // Switch -> Handy (WebSocket-Textnachrichten, JSON):
 //   {"t":"assign","player":2,"type":0}
 //   {"t":"status","active":true,"reason":""}   reason: "", "p1" (wartet auf echten Controller), "attach"
-//   {"t":"full"}
+//   {"t":"queue","pos":2,"total":5}   Handy wartet (Platz pos von total in der Warteschlange)
+//   {"t":"full"}                      zu viele Verbindungen
 int formatAssign(char* buf, size_t cap, int player, PadType type);
 int formatStatus(char* buf, size_t cap, bool active, const char* reason);
+int formatQueue(char* buf, size_t cap, int pos, int total);
 extern const char* const kFullMessage;
 
 }  // namespace pnx

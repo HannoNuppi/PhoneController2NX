@@ -16,6 +16,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Einheitentests
         run: make -C host test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Warteschlange und Rotation (Server mit Fake-Backend)
+        run: |
+          make -C host host_server
+          node host/test_queue.js
       - name: Web-Einbettung aktuell?
         run: |
           python3 tools/embed_web.py

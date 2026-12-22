@@ -11,7 +11,7 @@ uint64_t nowMs();
 
 class WebServer {
 public:
-    static constexpr int kMaxClients = 16;
+    static constexpr int kMaxClients = 32;
 
     class Handler {
     public:

@@ -104,6 +104,8 @@ html, body {
   transition: background 150ms;
 }
 .badge.idle { background: #3a4250; color: var(--muted); box-shadow: none; }
+#app.queued .side, #app.queued .menu-row, #app.queued .rails { opacity: 0.28; filter: grayscale(1); }
+#app.queued .badge { font-size: calc(var(--s) * 6); }
 .pname { font-weight: 700; font-size: calc(var(--s) * 3.8); }
 .status { font-size: calc(var(--s) * 2.8); color: var(--muted); min-height: calc(var(--s) * 7.2); line-height: 1.25; display: flex; align-items: flex-start; gap: calc(var(--s) * 1); justify-content: center; }
 .dot { width: calc(var(--s) * 1.8); height: calc(var(--s) * 1.8); border-radius: 50%; background: var(--muted); flex: none; margin-top: calc(var(--s) * 0.5); }
@@ -234,10 +236,13 @@ html, body {
 
   let ws = null, retryTimer = null, wasConnected = false;
   let player = 0, active = false, reason = '', connected = false, full = false;
+  let queuePos = 0, queueTotal = 0; // > 0: Handy wartet in der Warteschlange
   const input = { buttons: 0, lx: 0, ly: 0, rx: 0, ry: 0 };
 
   /* ---------- Anzeige ---------- */
   function refresh() {
+    const queued = connected && queuePos > 0 && player === 0;
+    app.classList.toggle('queued', queued);
     app.dataset.type = TYPES[padType].key;
     $('#typeBtn').textContent = TYPES[padType].name;
 
@@ -245,12 +250,13 @@ html, body {
     const color = player >= 2 ? COLORS[(player - 2) % COLORS.length] : null;
     if (color) document.documentElement.style.setProperty('--pc', color);
     badge.classList.toggle('idle', !color || !connected);
-    $('#pnum').textContent = player && connected ? String(player) : '–';
-    $('#pname').textContent = player && connected ? 'Spieler ' + player : 'PhoneController';
+    $('#pnum').textContent = queued ? '#' + queuePos : (player && connected ? String(player) : '–');
+    $('#pname').textContent = queued ? 'Warteschlange' : (player && connected ? 'Spieler ' + player : 'PhoneController');
 
     let text, dot;
     if (full) { text = 'Alle Plätze sind belegt. Es wird erneut versucht…'; dot = 'bad'; }
     else if (!connected) { text = wasConnected ? 'Verbindung getrennt. Verbinde neu…' : 'Verbinde mit der Switch…'; dot = 'warn'; }
+    else if (queued) { text = 'Platz ' + queuePos + ' von ' + queueTotal + ' – du kommst bald dran.'; dot = 'warn'; }
     else if (active) { text = 'Verbunden'; dot = 'ok'; }
     else if (reason === 'p1') { text = 'Warte auf echten Controller (Spieler 1)'; dot = 'warn'; }
     else if (reason === 'attach') { text = 'Controller wird angelegt…'; dot = 'warn'; }
@@ -293,14 +299,15 @@ html, body {
     ws.onmessage = (ev) => {
       if (typeof ev.data !== 'string') return;
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-      if (m.t === 'assign') { player = m.player; }
+      if (m.t === 'assign') { if (m.player !== player && navigator.vibrate && haptics) navigator.vibrate([60, 40, 60]); player = m.player; queuePos = 0; queueTotal = 0; }
+      else if (m.t === 'queue') { player = 0; queuePos = m.pos | 0; queueTotal = m.total | 0; active = false; reason = ''; releaseAll(); }
       else if (m.t === 'status') { active = !!m.active; reason = m.reason || ''; }
       else if (m.t === 'full') { full = true; }
       refresh();
     };
     ws.onclose = () => {
       const wasFull = full;
-      connected = false; active = false; reason = '';
+      connected = false; active = false; reason = ''; queuePos = queueTotal = 0; player = 0;
       releaseAll();
       refresh();
       scheduleRetry(wasFull ? 3000 : 1000);
@@ -393,6 +400,7 @@ html, body {
 
   document.addEventListener('pointerdown', (e) => {
     if (sheetOpen) return;
+    if (queuePos > 0 && player === 0 && !e.target.closest('#typeBtn, #sheet, #rotate')) { e.preventDefault(); return; }
     if (e.target.closest('#typeBtn, #sheet, #rotate')) return;
     e.preventDefault();
     const p = { x: e.clientX, y: e.clientY, stick: null };
@@ -469,5 +477,5 @@ html, body {
 </body>
 </html>
 )PNXHTML";
-static const size_t kIndexHtmlSize = 21375;
+static const size_t kIndexHtmlSize = 22310;
 static_assert(sizeof(kIndexHtml) - 1 == kIndexHtmlSize, "HTML-Größe stimmt nicht");

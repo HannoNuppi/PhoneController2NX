@@ -3,7 +3,9 @@
 //
 //   ./host_server [web/index.html] [port]
 //   kill -USR1 <pid>   schaltet "echter Controller als Spieler 1" um (Standard: vorhanden)
+//   Steuerdateien (wie auf der Switch): $PNX_DIR/cmd.txt (Befehle), $PNX_DIR/status.txt (Status), Standard /tmp/pnx
 #include <signal.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <cstdio>
@@ -11,6 +13,7 @@
 #include <string>
 
 #include "../source/config.h"
+#include "../source/control.h"
 #include "../source/padmanager.h"
 #include "../source/webserver.h"
 
@@ -75,7 +78,14 @@ int main(int argc, char** argv) {
 
     FakeBackend backend;
     WebServer server;
-    PadManager pads(backend, server, kMaxPhones, true);
+    Config cfg;
+    const char* dir = getenv("PNX_DIR") ? getenv("PNX_DIR") : "/tmp/pnx";
+    std::string cmdPath = std::string(dir) + "/cmd.txt";
+    std::string statusPath = std::string(dir) + "/status.txt";
+    std::string cfgPath = std::string(dir) + "/config.ini";
+    mkdir(dir, 0777);
+    cfg = loadConfig(cfgPath.c_str());
+    PadManager pads(backend, server, cfg.maxPlayers, true);
 
     if (!server.start(port, &pads, html.c_str(), html.size())) {
         fprintf(stderr, "Server konnte nicht auf Port %u starten\n", port);
@@ -84,9 +94,20 @@ int main(int argc, char** argv) {
     printf("host server läuft auf http://127.0.0.1:%u\n", port);
     fflush(stdout);
 
+    uint32_t lastRev = ~0u;
+    uint64_t lastCmd = 0;
     while (!g_stop) {
         server.poll();
-        pads.tick(nowMs());
+        uint64_t now = nowMs();
+        pads.tick(now);
+        if (now - lastCmd >= 100) {
+            lastCmd = now;
+            pollCommands(cmdPath.c_str(), pads, cfg, cfgPath.c_str());
+        }
+        if (pads.revision() != lastRev) {
+            lastRev = pads.revision();
+            writeStatusFile(statusPath.c_str(), 0x0100007f, port, pads);
+        }
         usleep(2000);
     }
     server.stop();
