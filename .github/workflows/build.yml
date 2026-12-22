@@ -27,12 +27,6 @@ jobs:
     container: devkitpro/devkita64:latest
     steps:
       - uses: actions/checkout@v4
-      - name: Diagnose (Npad-Zuordnung in libnx)
-        run: |
-          INC=/opt/devkitpro/libnx/include/switch
-          grep -n -B3 -A12 "HiddbgHdlsNpadAssignmentEntry;" "$INC/services/hiddbg.h"
-          grep -n -B2 -A2 "hiddbg.*NpadAssignment" "$INC/services/hiddbg.h"
-          grep -n "pmdmntGetProcessId" "$INC/services/pm.h"
       - name: Sysmodule bauen
         run: make -j"$(nproc)"
       - name: Begleit-App bauen

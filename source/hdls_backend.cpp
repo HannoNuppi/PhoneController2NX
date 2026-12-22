@@ -117,6 +117,28 @@ bool HdlsBackend::attachDevice(int slot, HiddbgHdlsHandle* out, uint8_t deviceTy
     return true;
 }
 
+void HdlsBackend::logAssignment(int slot) {
+    // libnx beschreibt die Felder der Zuordnung nur als "Unknown". Die Rohwerte im Log erlauben es,
+    // nach dem ersten Hardware-Test zu klaeren, welchen Spielerplatz die Konsole wirklich vergibt.
+    HiddbgHdlsNpadAssignment a;
+    memset(&a, 0, sizeof(a));
+    Result rc = hiddbgDumpHdlsNpadAssignmentState(session_, &a);
+    if (R_FAILED(rc)) {
+        LOG("Npad-Zuordnung nicht lesbar: 0x%x", rc);
+        return;
+    }
+    LOG("Npad-Zuordnung nach Attach von Slot %d (Spieler %d): %d Eintraege", slot, slot + 2, (int)a.total_entries);
+    for (int i = 0; i < a.total_entries && i < 16; i++) {
+        const uint64_t* w = reinterpret_cast<const uint64_t*>(&a.entries[i]);
+        const int words = (int)(sizeof(a.entries[i]) / sizeof(uint64_t));
+        char line[200];
+        int off = snprintf(line, sizeof(line), "  [%d] handle=%llx", i, (unsigned long long)a.entries[i].handle.handle);
+        for (int k = 1; k < words && off < (int)sizeof(line) - 24; k++)
+            off += snprintf(line + off, sizeof(line) - off, " w%d=%llx", k, (unsigned long long)w[k]);
+        LOG("%s", line);
+    }
+}
+
 bool HdlsBackend::attach(int slot, PadType type) {
     if (!ready_ || slot < 0 || slot >= kMaxPhones) return false;
     if (have_[slot]) detach(slot);
@@ -148,6 +170,7 @@ bool HdlsBackend::attach(int slot, PadType type) {
             break;
     }
     have_[slot] = true;
+    logAssignment(slot);
     return true;
 }
 

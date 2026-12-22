@@ -24,6 +24,7 @@ public:
     Presence realPlayer1() override;
 
 private:
+    void logAssignment(int slot);  // Diagnose: Npad-Zuordnung (Rohdaten) ins Log schreiben
     bool attachDevice(int slot, HiddbgHdlsHandle* out, uint8_t deviceType, uint8_t interfaceType);
     bool sendState(int slot, HiddbgHdlsHandle handle, PadType type, uint32_t buttons, int16_t lx, int16_t ly,
                    int16_t rx, int16_t ry);
