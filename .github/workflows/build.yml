@@ -21,22 +21,55 @@ jobs:
           python3 tools/embed_web.py
           git diff --exit-code source/webui.h
 
-  sysmodule:
-    name: Sysmodule bauen (devkitA64)
+  switch:
+    name: Sysmodule und Begleit-App bauen (devkitA64)
     runs-on: ubuntu-latest
     container: devkitpro/devkita64:latest
     steps:
       - uses: actions/checkout@v4
-      - name: Bauen
+      - name: Diagnose (Npad-Zuordnung in libnx)
+        run: |
+          INC=/opt/devkitpro/libnx/include/switch
+          grep -n -B3 -A12 "HiddbgHdlsNpadAssignmentEntry;" "$INC/services/hiddbg.h"
+          grep -n -B2 -A2 "hiddbg.*NpadAssignment" "$INC/services/hiddbg.h"
+          grep -n "pmdmntGetProcessId" "$INC/services/pm.h"
+      - name: Sysmodule bauen
         run: make -j"$(nproc)"
+      - name: Begleit-App bauen
+        run: make -C companion -j"$(nproc)"
       - name: Paket für die SD-Karte schnüren
         run: |
           DEST="dist/atmosphere/contents/${TITLE_ID}"
-          mkdir -p "${DEST}/flags"
+          mkdir -p "${DEST}/flags" dist/switch/PhoneController2NX
           cp PhoneController2NX.nsp "${DEST}/exefs.nsp"
           touch "${DEST}/flags/boot2.flag"
+          cp companion/PhoneController2NX.nro dist/switch/PhoneController2NX/PhoneController2NX.nro
       - uses: actions/upload-artifact@v4
         with:
           name: PhoneController2NX-sd-card
           path: dist/
           if-no-files-found: error
+
+  release:
+    name: Download bereitstellen (Release "latest")
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [host-tests, switch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PhoneController2NX-sd-card
+          path: sd
+      - name: ZIP erstellen
+        run: cd sd && zip -r ../PhoneController2NX-sd-card.zip .
+      - name: Release aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag --yes -R "$GITHUB_REPOSITORY" || true
+          gh release create latest PhoneController2NX-sd-card.zip \
+            -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Aktueller Stand (main)" \
+            --notes "Automatisch gebaut aus Commit ${GITHUB_SHA::7}. Den Inhalt der ZIP-Datei in den Hauptordner der SD-Karte kopieren (atmosphere/ und switch/), dann die Switch neu starten."

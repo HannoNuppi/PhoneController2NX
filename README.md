@@ -15,12 +15,14 @@ Die Handys brauchen keine App: Es genügt, im Browser die Adresse der Switch zu 
 2. Auf dem Handy im selben WLAN `http://<IP-der-Switch>:8080` öffnen. Die Seite zeigt Tasten und Sticks.
 3. Das Handy bekommt eine Spielernummer (2 bis 8) und wird über libnx `hiddbg` (HDLS) als virtueller Controller angemeldet.
 
-Die Adresse steht nach dem Start in `sd:/config/phonecontroller2nx/status.txt`
-(auch in den Switch-Netzwerkeinstellungen unter „Verbindungsstatus“ zu finden).
+**Adresse und QR-Code:** Im Homebrew-Menü die App **PhoneController2NX** öffnen. Sie zeigt die Adresse und einen QR-Code,
+den man mit der Handy-Kamera scannt. Dort steht auch, ob das Sysmodule läuft.
+Die Adresse steht außerdem in `sd:/config/phonecontroller2nx/status.txt`
+(und in den Switch-Netzwerkeinstellungen unter „Verbindungsstatus“).
 
 ### Regeln
 
-- **Spieler 1 ist immer ein echter Controller.** Handys belegen Spieler 2 bis 8, maximal 7 gleichzeitig.
+- **Spieler 1 ist immer ein echter Controller.** Handys belegen die sieben Plätze dahinter: Spieler 2 bis 8, maximal 7 gleichzeitig.
   Solange kein echter Controller als Spieler 1 erkannt wird, warten die Handys (Anzeige: „Warte auf echten Controller“).
   Abschaltbar mit `require_real_player1=0`.
 - **Spiele mit nur 4 Spielern** sehen nur die ersten 3 Handys, weil sie nur die Controller-Plätze 1 bis 4 lesen.
@@ -44,11 +46,14 @@ Die Adresse steht nach dem Start in `sd:/config/phonecontroller2nx/status.txt`
 
 ## Installation
 
-Aus dem Actions-Artifact `PhoneController2NX-sd-card` (Ordner `atmosphere/...`) den Inhalt auf die SD-Karte kopieren, Switch neu starten.
+Unter **Releases** den Eintrag „Aktueller Stand (main)“ öffnen, `PhoneController2NX-sd-card.zip` herunterladen,
+den Inhalt in den Hauptordner der SD-Karte entpacken und die Switch neu starten.
+(Jeder Push auf `main` baut automatisch neu und aktualisiert dieses Release; ohne Anmeldung herunterladbar.)
 
 ```
 sd:/atmosphere/contents/00FF0000504E5801/exefs.nsp
 sd:/atmosphere/contents/00FF0000504E5801/flags/boot2.flag
+sd:/switch/PhoneController2NX/PhoneController2NX.nro      (Begleit-App mit QR-Code)
 ```
 
 Konfiguration (wird beim ersten Start angelegt): `sd:/config/phonecontroller2nx/config.ini`
@@ -70,7 +75,12 @@ Mit devkitPro (devkitA64, libnx 4.x) oder im Docker-Image `devkitpro/devkita64`:
 make            # erzeugt PhoneController2NX.nsp
 ```
 
-GitHub Actions baut bei jedem Push (`.github/workflows/build.yml`) und stellt ein fertiges SD-Karten-Paket als Artifact bereit.
+```sh
+make -C companion   # erzeugt die Begleit-App companion/PhoneController2NX.nro
+```
+
+GitHub Actions baut bei jedem Push (`.github/workflows/build.yml`): Host-Tests, Sysmodule und Begleit-App.
+Das fertige SD-Karten-Paket liegt als Artifact am Lauf und (nur für `main`) als Release „latest“.
 
 ### Web-Oberfläche ändern
 
@@ -86,6 +96,7 @@ Der gesamte Netzwerk- und Slot-Code läuft auch auf Linux/macOS mit einem Fake-B
 
 ```sh
 make -C host test      # Einheitentests (SHA-1, Base64, WebSocket-Frames, Protokoll)
+python3 tools/verify_qr.py   # QR-Encoder gegen ZXing/OpenCV prüfen (pip install zxing-cpp opencv-python-headless numpy)
 make -C host server    # Testserver auf http://127.0.0.1:8080 (Eingaben erscheinen im Terminal)
 kill -USR1 <pid>       # simuliert „echter Controller als Spieler 1 verschwindet/kommt“
 ```
@@ -101,6 +112,8 @@ kill -USR1 <pid>       # simuliert „echter Controller als Spieler 1 verschwind
 | `source/padmanager.*` | Spielerplätze, Spieler-1-Regel, Weitergabe an das Backend |
 | `source/hdls_backend.*` | **Switch-spezifisch:** virtuelle Controller über `hiddbg` |
 | `source/main.cpp` | **Switch-spezifisch:** Sysmodule-Start, Hauptschleife, Netzwerk-Überwachung |
+| `companion/` | Begleit-App (NRO): Adresse, QR-Code, Sysmodule-Status |
+| `shared/qr.*` | QR-Encoder (Byte-Modus, Version 1 bis 6), auf dem Host gegen ZXing geprüft |
 | `main.json` | Atmosphère-Berechtigungen (Title-ID `00FF0000504E5801`) |
 
 ### Protokoll (WebSocket `/ws`)

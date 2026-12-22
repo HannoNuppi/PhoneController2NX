@@ -11,3 +11,5 @@ dist/
 # Host-Testprogramme
 host/test_units
 host/host_server
+
+host/qr_dump
