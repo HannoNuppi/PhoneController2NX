@@ -4,6 +4,7 @@
 #include "hdls_backend.h"
 
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 
 #include "log.h"
