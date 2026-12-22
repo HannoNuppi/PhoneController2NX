@@ -1,0 +1,25 @@
+name: diag
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/diag.yml']
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: libtesla und libultrahand holen
+        run: |
+          git clone --depth 1 https://github.com/WerWolv/libtesla /tmp/libtesla
+          git clone --depth 1 https://github.com/ppkantorski/libultrahand /tmp/libultrahand
+          echo "== libtesla"; (cd /tmp/libtesla && git log -1 --format='%H %cd' && find . -path ./.git -prune -o -type f -print | head -40)
+          echo "== libultrahand"; (cd /tmp/libultrahand && git log -1 --format='%H %cd' && find . -path ./.git -prune -o -type f -print | head -120)
+      - name: libultrahand README (Bauanleitung)
+        run: sed -n '1,140p' /tmp/libultrahand/README.md
+      - name: Makefiles
+        run: |
+          for f in $(find /tmp/libultrahand /tmp/libtesla -name Makefile -not -path '*/.git/*' | head -4); do echo "===== $f"; sed -n '1,130p' "$f"; done
+      - name: Tesla-API (Signaturen)
+        run: |
+          T=$(find /tmp/libultrahand /tmp/libtesla -name tesla.hpp | head -1); echo "Header: $T ($(wc -l < $T) Zeilen)"
+          grep -nE "class (Gui|Overlay|Element|List|ListItem|ToggleListItem|CustomDrawer|OverlayFrame|CategoryHeader|TableDrawer)\b|struct Color|namespace (elm|gfx)" "$T" | head -40
+          grep -nE "setClickListener|setValue\(|virtual .*(update|handleInput|initServices|exitServices|loadInitialGui|onShow|onHide|createUI)\(|initially|changeTo|goBack|TESLA_INIT_IMPL|tsl::loop|int loop|setContent|addItem\(|drawRect\(|drawString\(|getTextDimensions|requestFocus|invalidate\(|setText\(" "$T" | head -80
