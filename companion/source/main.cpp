@@ -116,8 +116,29 @@ static void draw(const char* url, bool haveUrl, bool fileExists, Running running
     }
 
     moveTo(44, col);
-    printf("[+] Beenden");
+    printf("[X] Config   [+] Beenden");
 }
+
+// Config-Menue: bewusst noch leer, weitere Einstellungen folgen spaeter.
+static void drawConfig() {
+    printf("\x1b[0m\x1b[2J");
+    moveTo(2, 2);
+    printf("PhoneController2NX - Config");
+    moveTo(3, 2);
+    printf("---------------------------");
+    moveTo(6, 2);
+    printf("Hier ist noch nichts einstellbar.");
+    moveTo(7, 2);
+    printf("Weitere Funktionen folgen spaeter.");
+    moveTo(10, 2);
+    printf("Spieleranzahl und Rotation stellst du im");
+    moveTo(11, 2);
+    printf("Ultrahand-Overlay ein (waehrend eines Spiels).");
+    moveTo(44, 2);
+    printf("[B] Zurueck   [+] Beenden");
+}
+
+enum class Screen { Main, Config };
 
 int main(int, char**) {
     consoleInit(nullptr);
@@ -131,12 +152,22 @@ int main(int, char**) {
     bool lastHave = false, lastExists = false, first = true;
     Running lastRunning = Running::Unknown;
 
+    Screen screen = Screen::Main;
     int frame = 0;
     while (appletMainLoop()) {
         padUpdate(&pad);
-        if (padGetButtonsDown(&pad) & HidNpadButton_Plus) break;
+        u64 down = padGetButtonsDown(&pad);
+        if (down & HidNpadButton_Plus) break;
+        if (screen == Screen::Main && (down & HidNpadButton_X)) {
+            screen = Screen::Config;
+            drawConfig();
+        } else if (screen == Screen::Config && (down & HidNpadButton_B)) {
+            screen = Screen::Main;
+            first = true;
+            frame = 0;  // Hauptbild sofort neu zeichnen
+        }
 
-        if (frame % 60 == 0) {  // etwa einmal pro Sekunde
+        if (screen == Screen::Main && frame % 60 == 0) {  // etwa einmal pro Sekunde
             bool exists = false;
             bool have = readUrl(url, sizeof(url), &exists);
             Running running = sysmoduleRunning(pmOk);
