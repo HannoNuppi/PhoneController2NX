@@ -13,3 +13,9 @@ host/test_units
 host/host_server
 
 host/qr_dump
+libtesla/
+overlay/build/
+overlay/*.ovl
+overlay/*.elf
+overlay/*.nacp
+overlay/*.map

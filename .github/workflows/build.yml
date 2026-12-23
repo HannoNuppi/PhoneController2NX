@@ -38,6 +38,12 @@ jobs:
         run: make -j"$(nproc)"
       - name: Begleit-App bauen
         run: make -C companion -j"$(nproc)"
+      - name: libtesla holen (Overlay-Bibliothek, feste Version)
+        run: |
+          git clone https://github.com/WerWolv/libtesla libtesla
+          git -C libtesla checkout f766e9b607a05e9756843cbd62b3bfb98be1646c
+      - name: Overlay bauen (Tesla/Ultrahand)
+        run: make -C overlay -j"$(nproc)"
       - name: Paket für die SD-Karte schnüren
         run: |
           DEST="dist/atmosphere/contents/${TITLE_ID}"
@@ -45,6 +51,8 @@ jobs:
           cp PhoneController2NX.nsp "${DEST}/exefs.nsp"
           touch "${DEST}/flags/boot2.flag"
           cp companion/PhoneController2NX.nro dist/switch/PhoneController2NX/PhoneController2NX.nro
+          mkdir -p dist/switch/.overlays
+          cp overlay/PhoneController2NX.ovl dist/switch/.overlays/PhoneController2NX.ovl
       - uses: actions/upload-artifact@v4
         with:
           name: PhoneController2NX-sd-card
